@@ -21,7 +21,7 @@ try:
         if msg.error():
             continue
         rec = json.loads(msg.value().decode("utf-8"))
-        print(f"\nID: {rec['id']}\nTitle: {rec['title']}\nSummary: {rec['summary']}\nKeywords: {rec['keywords']}\n")
+        print(f"\nID: {rec['id']}\nTitle: {rec['title']}\nSummary: {rec['summary']}\n")
 except KeyboardInterrupt:
     pass
 finally:
