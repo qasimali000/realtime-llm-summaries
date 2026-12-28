@@ -3,7 +3,6 @@ import json
 from dotenv import load_dotenv
 from confluent_kafka import Consumer, Producer, KafkaError
 from openai import OpenAI
-from typing import Optional
 
 
 # Load .env
@@ -11,6 +10,7 @@ load_dotenv()
 
 KAFKA_BOOTSTRAP = os.getenv("KAFKA_BOOTSTRAP", "localhost:9092")
 OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-6-luna")
 
 if not OPENAI_API_KEY:
     raise RuntimeError("Missing OPENAI_API_KEY in environment.")
@@ -32,19 +32,13 @@ producer = Producer(producer_conf)
 consumer.subscribe(["raw_texts"])
 
 
-def summarize_text(text: str) -> Optional[str]:
-    try:
-        response = client.chat.completions.create(
-            model="gpt-3.5-turbo",
-            messages=[ ... ],
-            max_tokens=100,
-        )
-        return response.choices[0].message.content.strip()
-    except Exception as e:
-        print("LLM error:", e)
-        # fallback mock summary
-        return f"[Mock summary] {text[:50]}..."
-
+def summarize_text(text: str) -> str:
+    response = client.responses.create(
+        model=OPENAI_MODEL,
+        instructions="Summarise the text in one or two plain sentences.",
+        input=text,
+    )
+    return response.output_text.strip()
 
 
 def main():
@@ -64,18 +58,16 @@ def main():
             try:
                 record = json.loads(msg.value().decode("utf-8"))
                 text_id = record.get("id")
-                text_content = record.get("content")
-
-                summary = summarize_text(text_content)
-                if summary:
-                    summary_record = {"id": text_id, "summary": summary}
-                    producer.produce(
-                        "summaries", json.dumps(summary_record).encode("utf-8")
-                    )
-                    producer.flush()
-                    print(f"Processed id={text_id} → summary produced")
-                else:
-                    print(f"Failed to summarize id={text_id}")
+                summary_record = {
+                    "id": text_id,
+                    "title": record.get("title"),
+                    "summary": summarize_text(record["body"]),
+                }
+                producer.produce(
+                    "summaries", json.dumps(summary_record).encode("utf-8")
+                )
+                producer.flush()
+                print(f"Processed id={text_id} → summary produced")
 
             except Exception as e:
                 print("Error processing message:", e)
